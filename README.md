@@ -5,6 +5,12 @@ Drag music friends onto the stage, build a beat, flip the world from
 sunny day to spooky night. **Zero images, zero audio files — every sound
 is generated live by JavaScript math.**
 
+**16 friends and counting** — Season 1: Boomy, Ticky, Grumble, Plinky,
+Twinkle, Wubble, Oohla, Zippy. Season 2: Bumble (clap snare), Thumper (deep
+tom), Doot (boxy square lead), Pip (music box), Boing (springy bass), Mallow
+(soft hum), Lala (vox chops), Cricket (chirp). Every one is a handful of
+lines of data + one tiny synth function — check `CHARACTERS` and `PATTERNS`.
+
 ![GloopBop Studio](docs/screenshot.png)
 
 ## ▶ Play it
@@ -32,7 +38,7 @@ language, how the whole thing works:
 - Drag & drop is `pointerdown`/`pointermove`/`pointerup` + "what's under my finger?"
 
 Then it hands you the controls with **Notepad challenges**: change a color,
-add a drum hit on step 4, change the tempo, invent a 9th character.
+add a drum hit on step 4, change the tempo, invent a brand-new character.
 Save, refresh, it's your game.
 
 Press **F12** and the game talks back:
@@ -46,7 +52,7 @@ GLOOP.chars            // list every character
 
 | File | What it is |
 |---|---|
-| `index.html` | The entire game: paint, brain, characters, music. ~900 commented lines. |
+| `index.html` | The entire game: paint, brain, characters, music. ~820 commented lines. |
 
 No dependencies. No framework. No build step. Open in any modern browser.
 
