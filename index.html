@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>GloopBop Studio — a tiny synth game made of code</title>
+<style>
+/* ============================================================
+   GLOOPBOP STUDIO
+   The whole game lives in this ONE file:
+   - <style>  = the paint (colors, shapes, animations)
+   - <script> = the brain (sound, beats, drag & drop)
+   Right-click anywhere -> "View Page Source" to see it all!
+   ============================================================ */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;overflow:hidden;user-select:none;
+  font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif;color:#fff;
+  background:linear-gradient(160deg,#2a1e5c,#151038 55%,#0b0820);
+  transition:background 1s;
+}
+body.spooky{background:linear-gradient(160deg,#171040,#0a0722 55%,#04030f)}
+body.spooky::before{ /* stars appear at night */
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.7;
+  background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff8 50%,transparent 51%),
+    radial-gradient(1px 1px at 32% 8%,#fff6 50%,transparent 51%),
+    radial-gradient(2px 2px at 55% 22%,#fff7 50%,transparent 51%),
+    radial-gradient(1px 1px at 72% 12%,#fff6 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 88% 28%,#fff8 50%,transparent 51%),
+    radial-gradient(1px 1px at 45% 35%,#fff5 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 8% 45%,#fff6 50%,transparent 51%),
+    radial-gradient(1px 1px at 92% 50%,#fff5 50%,transparent 51%);
+}
+#app{height:100%;display:flex;flex-direction:column;position:relative;z-index:1}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;letter-spacing:.5px;text-shadow:0 2px 8px #0008}
+header h1 .wiggle{display:inline-block;animation:wig 3s ease-in-out infinite}
+@keyframes wig{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(8deg)}}
+.hint{font-size:11px;opacity:.65;margin-left:2px}
+.spacer{flex:1}
+button,select{font-family:inherit}
+.btn{
+  background:#ffffff18;border:2px solid #ffffff30;color:#fff;border-radius:12px;
+  padding:7px 12px;font-size:13px;font-weight:bold;cursor:pointer;transition:.15s;
+}
+.btn:hover{background:#ffffff2e;transform:translateY(-1px)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:#845ef7;border-color:#b197fc}
+.btn.primary:hover{background:#9775fa}
+.tempoBox{display:flex;align-items:center;gap:6px;font-size:12px;background:#ffffff12;border:2px solid #ffffff25;border-radius:12px;padding:5px 10px}
+input[type=range]{width:110px;accent-color:#b197fc}
+
+/* ---------- stage ---------- */
+#stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+#viz{position:absolute;inset:0;width:100%;height:100%;opacity:.5;pointer-events:none}
+#slots{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center;padding:16px;position:relative;z-index:2}
+.slot{
+  width:104px;height:128px;border-radius:18px;border:3px dashed #ffffff35;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  background:#ffffff08;transition:.15s;position:relative;touch-action:none;
+}
+.slot.hover{border-color:#ffd43b;background:#ffd43b22;transform:scale(1.06)}
+.slot .plus{font-size:30px;opacity:.35}
+.slot .tip{font-size:10px;opacity:.45;text-align:center;padding:0 6px}
+.slot.filled{border-style:solid;border-color:#ffffff55;background:#ffffff12}
+.slot .nm{font-size:11px;font-weight:bold;opacity:.85}
+.slot .zzz{position:absolute;top:4px;right:8px;font-size:14px;display:none}
+.slot.muted .charwrap{filter:grayscale(.95) brightness(.55)}
+.slot.muted .zzz{display:block}
+
+/* ---------- characters ---------- */
+.charwrap{width:76px;height:76px;cursor:grab;touch-action:none;animation:bob 2.4s ease-in-out infinite}
+.charwrap svg{width:100%;height:100%;overflow:visible}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.charwrap.bop{animation:squish .17s ease}
+@keyframes squish{0%{transform:scale(1)}40%{transform:scale(1.14,.84)}100%{transform:scale(1)}}
+.charwrap.popin{animation:pop .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes pop{0%{transform:scale(0)}100%{transform:scale(1)}}
+.eyes{transition:transform .07s;transform-box:fill-box;transform-origin:center}
+.blink .eyes{transform:scaleY(.12)}
+/* spooky night: glowy eyes + tiny "o" mouth */
+body.spooky .eyew{fill:#191436}
+body.spooky .pupil{fill:#fff}
+body.spooky .eyes{filter:drop-shadow(0 0 4px #9f8bff)}
+body.spooky .m-smile{display:none}
+body.spooky .m-o{display:inline}
+.m-o{display:none}
+
+/* drag ghost */
+#ghost{position:fixed;z-index:99;pointer-events:none;width:84px;height:84px;transform:translate(-50%,-62%) rotate(-5deg) scale(1.1);filter:drop-shadow(0 8px 12px #000a)}
+
+/* ---------- tray ---------- */
+#trayWrap{background:#00000038;border-top:2px solid #ffffff18;padding:8px 10px 10px}
+#trayLabel{font-size:11px;opacity:.6;margin:0 4px 6px}
+#tray{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.card{
+  min-width:96px;background:#ffffff10;border:2px solid #ffffff22;border-radius:16px;
+  padding:8px 6px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;
+  cursor:grab;touch-action:none;transition:.15s;position:relative;
+}
+.card:hover{background:#ffffff1e;transform:translateY(-3px)}
+.card.placed{opacity:.32;cursor:default}
+.card .charwrap{width:58px;height:58px;animation:none;pointer-events:none}
+.card .nm{font-size:12px;font-weight:bold}
+.card .role{font-size:9px;font-weight:bold;padding:2px 8px;border-radius:8px;background:#ffffff22;letter-spacing:.5px}
+.card .say{position:absolute;top:2px;right:4px;font-size:13px;background:none;border:none;cursor:pointer;padding:2px;opacity:.8}
+.card .say:hover{transform:scale(1.25)}
+
+/* ---------- overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#0b0820ee;backdrop-filter:blur(4px)}
+.overlay.hidden{display:none}
+#introCard{text-align:center;max-width:520px;padding:30px}
+#introCard h1{font-size:42px;margin:0 0 6px;text-shadow:0 4px 20px #845ef7aa}
+#introCard p{opacity:.85;line-height:1.5}
+#introChars{display:flex;gap:6px;justify-content:center;margin:18px 0}
+#introChars .charwrap{width:70px;height:70px;animation:bob 2s ease-in-out infinite}
+#introChars .charwrap:nth-child(2){animation-delay:.3s}
+#introChars .charwrap:nth-child(3){animation-delay:.6s}
+#startBtn{font-size:20px;padding:14px 34px;border-radius:18px}
+#howto{position:fixed;inset:0;z-index:60;background:#0b0820f2;overflow-y:auto;padding:26px 18px 60px}
+#howto.hidden{display:none}
+#howtoInner{max-width:720px;margin:0 auto;line-height:1.55}
+#howto h2{margin:26px 0 8px;font-size:20px}
+#howto p{opacity:.9}
+#howto pre{background:#161038;border:2px solid #ffffff18;border-radius:12px;padding:12px 14px;overflow-x:auto;font-size:12.5px;line-height:1.5}
+#howto code{font-family:Consolas,Menlo,monospace}
+#howto .challenge{background:#845ef722;border:2px solid #845ef766;border-radius:12px;padding:10px 14px;margin:10px 0}
+#closeHowto{position:sticky;top:0;float:right}
+footer{font-size:10.5px;opacity:.5;text-align:center;padding:4px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="wiggle">🎹</span> GloopBop Studio</h1>
+    <span class="hint">100% made of code — zero sound files!</span>
+    <div class="spacer"></div>
+    <div class="tempoBox">🏃 speed <input type="range" id="tempo" min="70" max="140" value="105"/> <b id="bpmLabel">105</b></div>
+    <button class="btn" id="modeBtn" title="Switch day/night">🌙 Spooky night</button>
+    <button class="btn" id="pauseBtn">⏸ pause</button>
+    <button class="btn" id="clearBtn">🧹 clear</button>
+    <button class="btn primary" id="howBtn">⚙️ How it's made?</button>
+  </header>
+
+  <main id="stage">
+    <canvas id="viz"></canvas>
+    <div id="slots"></div>
+  </main>
+
+  <div id="trayWrap">
+    <p id="trayLabel">👇 Drag a friend onto the stage (or tap one to auto-place). Tap 🔊 to hear them, tap a placed friend to mute, drag them off the stage to remove.</p>
+    <div id="tray"></div>
+  </div>
+
+  <footer>Made with ❤ + JavaScript by Justin's dad's robot · every beep is math, not a recording</footer>
+</div>
+
+<!-- intro / audio-unlock overlay -->
+<div class="overlay" id="intro">
+  <div id="introCard">
+    <h1>GloopBop Studio</h1>
+    <p>A tiny synth game where you build a beat out of drag-and-drop music friends.<br/>
+    Every single sound is generated live by code — no recordings, no downloads.</p>
+    <div id="introChars"></div>
+    <button class="btn primary" id="startBtn">▶ Let's make noise!</button>
+    <p style="font-size:11px;opacity:.6">headphones or speakers on · best with a curious human</p>
+  </div>
+</div>
+
+<!-- how-it's-made overlay -->
+<div id="howto" class="hidden">
+  <button class="btn" id="closeHowto">✖ close</button>
+  <div id="howtoInner">
+    <h1>⚙️ How this game is made</h1>
+    <p>Everything you're playing right now is <b>one single file</b> called <code>index.html</code>.
+    A web page is like a sandwich with three layers:</p>
+    <p>🏗️ <b>HTML</b> = the skeleton (what things are)<br/>
+    🎨 <b>CSS</b> = the paint (how things look &amp; move)<br/>
+    🧠 <b>JavaScript</b> = the brain (how things behave)</p>
+    <p>Right-click anywhere on the game and choose <b>"View Page Source"</b> — you'll see all three layers right there. That's the whole secret to every website and game you've ever used.</p>
+
+    <h2>🔊 Sound is just math</h2>
+    <p>A speaker is a tiny magnet that shakes air. Shake it fast → high note. Slow → low note.
+    A computer can calculate those shakes billions of times per second, so it can <i>invent</i> any sound from scratch. That's what a <b>synthesizer</b> is:</p>
+    <pre><code>// an oscillator makes a wave that wiggles 440 times per second...
+osc.frequency.value = 440;   // ...that's the note A!
+osc.type = "sine";           // ...and a smooth, round kind of wiggle</code></pre>
+
+    <h2>🥁 Building sounds from nothing</h2>
+    <p>Boomy the drum isn't a recording of a drum. It's a sine wave whose pitch <i>falls</i> super fast
+    (wub-wub-wub!) plus a tiny burst of random noise for the "click". Ticky's hat is pure random noise
+    squeezed through a filter. Oohla's choir is two sawtooth waves slightly out of tune with each other —
+    when waves disagree, they make a thick, warm sound. <b>No audio files anywhere. It's all equations.</b></p>
+
+    <h2>❤️ The heartbeat (the sequencer)</h2>
+    <p>Music happens in a grid of little steps — "1-e-and-a, 2-e-and-a…". The game keeps a super-precise
+    clock and books every sound a fraction of a second in advance, so nothing is ever late:</p>
+    <pre><code>while (nextTime &lt; clock.currentTime + 0.12) {
+   playEverythingForThisStep(nextTime);  // book the sounds
+   nextTime += oneStep;                  // move to the next step
+}</code></pre>
+    <p>Each friend you place owns one row of that grid. Drag them in, and their row starts firing.</p>
+
+    <h2>🖱️ The drag &amp; drop magic</h2>
+    <p>When you press on a character, the game remembers it's being dragged. Every pixel you move, it asks
+    the browser: <i>"which slot is under this point?"</i> — and when you let go, it puts the friend there.</p>
+    <pre><code>card.addEventListener("pointerdown", startDrag);
+// ...on release:
+const slot = document.elementFromPoint(x, y);  // what's under my finger?</code></pre>
+
+    <h2>🌞🌙 Two modes, one switch</h2>
+    <p>Spooky night is the <i>same code</i> as sunny day — just different numbers: a minor scale instead of
+    major, slower tempo, a darker filter, and the characters' eyes change with a single CSS rule.
+    That's how big games reuse everything: change the data, not the machinery.</p>
+
+    <h2>🛠️ Now make it YOURS</h2>
+    <div class="challenge">Open <code>index.html</code> in Notepad (right-click → Open with → Notepad).</div>
+    <div class="challenge">1️⃣ Find <code>CHARACTERS</code> and change Boomy's <code>color:'#ff6b6b'</code> to any color you want. Save, refresh the page.</div>
+    <div class="challenge">2️⃣ Find <code>PATTERNS</code> → <code>boomy</code> → add <code>{s:4}</code> to his sunny list. Now he goes BOOM on step 4 too!</div>
+    <div class="challenge">3️⃣ Change <code>bpm:105</code> to 140. Faster! Change it to 75. Sleepier!</div>
+    <div class="challenge">4️⃣ Boss level: copy a whole character block (like <code>plinky</code>), rename it, give it new notes. You just added a 9th friend to the game!</div>
+
+    <h2>🤓 Console corner</h2>
+    <p>Press <b>F12</b> (or Ctrl+Shift+I) and type — the game exposes itself to you:</p>
+    <pre><code>GLOOP.bop('twinkle')   // hear Twinkle right now
+GLOOP.bop('wubble')
+GLOOP.chars            // list every character</code></pre>
+    <p style="opacity:.6;font-size:12px">GloopBop Studio is an original game inspired by the joy of mixing beats —
+    all characters, music and code are original and free to remix however you like. Keep making things! 🚀</p>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   THE BRAIN 🧠
+   Section 1: the band (character data)
+   Section 2: the sounds (tiny synthesizer)
+   Section 3: the heartbeat (sequencer)
+   Section 4: dancing (visuals)
+   Section 5: drag & drop
+   Section 6: buttons & wiring
+   ============================================================ */
+
+/* ---------- Section 1: THE BAND ----------
+   Each character = a color, a body shape, and a row of steps.
+   `s` = which 16th-note step it plays on, `o` = notes up from
+   the chord root (semitones). Change these numbers = change
+   the music! */
+const CHARACTERS=[
+ {id:'boomy', name:'Boomy',  role:'Beat',   color:'#ff6b6b', dark:'#b02525', shape:'round', acc:'none',   blurb:'Boom-boom! The drum heart.'},
+ {id:'ticky', name:'Ticky',  role:'Beat',   color:'#ffd43b', dark:'#c99a13', shape:'tall',  acc:'sprout', blurb:'Tss-tss! The shaker hat.'},
+ {id:'grumble',name:'Grumble',role:'Bass',  color:'#69db7c', dark:'#2b8a3e', shape:'wide',  acc:'brow',   blurb:'Wub wub, low and slow.'},
+ {id:'plinky',name:'Plinky', role:'Melody', color:'#4dabf7', dark:'#1864ab', shape:'blob',  acc:'antenna',blurb:'Plucky little melody notes.'},
+ {id:'twinkle',name:'Twinkle',role:'Melody',color:'#b197fc', dark:'#6741d9', shape:'round', acc:'star',   blurb:'Sparkly bell dust.'},
+ {id:'wubble',name:'Wubble', role:'Voice',  color:'#faa2c1', dark:'#c2255c', shape:'blob',  acc:'ears',   blurb:'Wooo-wooo vocal wobbles.'},
+ {id:'oohla', name:'Oohla',  role:'Voice',  color:'#ffa94d', dark:'#d9480f', shape:'tall',  acc:'bow',    blurb:'Big warm ahh-choir clouds.'},
+ {id:'zippy', name:'Zippy',  role:'FX',     color:'#63e6be', dark:'#0ca678', shape:'wide',  acc:'spikes', blurb:'Zippy little sparkles.'},
+];
+const ROLE_COLOR={Beat:'#ff8787',Bass:'#69db7c',Melody:'#74c0fc',Voice:'#faa2c1',FX:'#63e6be'};
+
+/* Two moods. Same voices, different numbers = a totally different song. */
+const MODES={
+ sunny:{roots:[36,41], melBase:60, bpm:105, cut:15000},  // C major pentatonic -> F
+ spooky:{roots:[33,40], melBase:57, bpm:88,  cut:5200},   // A minor-ish -> E, darker + slower
+};
+let mode='sunny';
+
+/* Each friend's rhythm row. s = step (0-15), o = semitones over the chord root.
+   Try editing these — the game updates instantly when you reload! */
+const PATTERNS={
+ boomy:{ sunny:[{s:0},{s:8},{s:11,v:.55}],
+         spooky:[{s:0},{s:8},{s:14,v:.5}]},
+ ticky:{ sunny:[{s:2},{s:6},{s:10},{s:14},{s:15,v:.4}],
+         spooky:[{s:4},{s:12},{s:14,v:.5,open:1}]},
+ grumble:{sunny:[{s:0,o:0},{s:3,o:0},{s:6,o:7},{s:8,o:0},{s:11,o:7},{s:14,o:12}],
+          spooky:[{s:0,o:0},{s:6,o:0},{s:8,o:0},{s:14,o:7}]},
+ plinky:{sunny:[{s:0,o:12},{s:3,o:14},{s:6,o:16},{s:8,o:19},{s:11,o:21},{s:14,o:19}],
+         spooky:[{s:2,o:12},{s:5,o:15},{s:8,o:19},{s:11,o:15},{s:14,o:22}]},
+ twinkle:{sunny:[{s:4,o:24},{s:10,o:28},{s:13,o:31}],
+          spooky:[{s:6,o:22},{s:12,o:19}]},
+ wubble:{sunny:[{s:0,o:12},{s:5,o:16},{s:8,o:12},{s:13,o:19}],
+         spooky:[{s:0,o:12},{s:7,o:10},{s:10,o:15}]},
+ oohla:{ sunny:[{s:0,chord:[0,4,7,12],dur:1}],
+         spooky:[{s:0,chord:[0,3,7,12],dur:1}]},
+ zippy:{ sunny:[{s:1,o:24},{s:5,o:26},{s:9,o:31},{s:13,o:24}],
+         spooky:[{s:3,o:24},{s:7,o:22},{s:11,o:26},{s:15,o:24}]},
+};
+
+/* ---------- Section 2: THE SOUNDS (tiny synthesizer) ----------
+   Every voice = oscillators + filters + volume envelopes.
+   m2f converts a MIDI note number (60 = middle C) to Hz. */
+const m2f=n=>440*Math.pow(2,(n-69)/12);
+let audio=null,master,mFilter,comp,analyser,noiseBuf;
+
+function initAudio(){
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  master=audio.createGain(); master.gain.value=0;
+  mFilter=audio.createBiquadFilter(); mFilter.type='lowpass'; mFilter.frequency.value=MODES[mode].cut;
+  comp=audio.createDynamicsCompressor();
+  analyser=audio.createAnalyser(); analyser.fftSize=256;
+  master.connect(mFilter); mFilter.connect(comp); comp.connect(analyser); analyser.connect(audio.destination);
+  // one second of random noise — the raw material for hats & drum clicks
+  noiseBuf=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+  const d=noiseBuf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  master.gain.linearRampToValueAtTime(0.85,audio.currentTime+0.6); // fade in, no click
+}
+
+function kick(t,v,mode){
+  const o=audio.createOscillator(),g=audio.createGain();
+  o.type='sine';
+  o.frequency.setValueAtTime(mode==='spooky'?130:160,t);
+  o.frequency.exponentialRampToValueAtTime(mode==='spooky'?34:44,t+0.12); // the "wub" drop
+  g.gain.setValueAtTime(0.95*v,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+0.32);
+  const n=audio.createBufferSource();n.buffer=noiseBuf; // tiny click on top
+  const hp=audio.createBiquadFilter();hp.type='highpass';hp.frequency.value=2500;
+  const ng=audio.createGain();ng.gain.setValueAtTime(0.25*v,t);ng.gain.exponentialRampToValueAtTime(0.001,t+0.02);
+  n.connect(hp);hp.connect(ng);ng.connect(master);n.start(t);n.stop(t+0.03);
+}
+function hat(t,dec,mode){
+  const n=audio.createBufferSource();n.buffer=noiseBuf;n.loop=true;
+  const f=audio.createBiquadFilter();f.type='highpass';f.frequency.value=mode==='spooky'?4200:6800;
+  const g=audio.createGain();g.gain.setValueAtTime(dec>0.1?0.3:0.22,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dec);
+  n.connect(f);f.connect(g);g.connect(master);n.start(t);n.stop(t+dec+0.02);
+}
+function bass(t,f,mode){
+  const o=audio.createOscillator();o.type='sawtooth';o.frequency.value=f;
+  const flt=audio.createBiquadFilter();flt.type='lowpass';flt.Q.value=8;
+  flt.frequency.setValueAtTime(mode==='spooky'?900:1400,t);
+  flt.frequency.exponentialRampToValueAtTime(180,t+0.22);
+  const g=audio.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(0.5,t+0.01);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.26);
+  o.connect(flt);flt.connect(g);g.connect(master);o.start(t);o.stop(t+0.3);
+}
+function pluck(t,f,mode){
+  const o=audio.createOscillator();o.type='triangle';
+  o.frequency.value=f*(mode==='spooky'?1+(Math.random()*0.006):1); // spooky = slightly out of tune = eerie
+  const flt=audio.createBiquadFilter();flt.type='lowpass';
+  flt.frequency.setValueAtTime(2800,t);
+  flt.frequency.exponentialRampToValueAtTime(350,t+0.25);
+  const g=audio.createGain();g.gain.setValueAtTime(0.42,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+  o.connect(flt);flt.connect(g);g.connect(master);o.start(t);o.stop(t+0.32);
+}
+function bell(t,f){
+  [[1,0.3],[2.76,0.12]].forEach(([mul,vol])=>{ // two partials = bell-ish timbre
+    const o=audio.createOscillator();o.type='sine';o.frequency.value=f*mul;
+    const g=audio.createGain();g.gain.setValueAtTime(vol,t);
+    g.gain.exponentialRampToValueAtTime(0.0005,t+1.1);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+1.15);
+  });
+}
+function wubble(t,f,mode){ // "wooo-wooo" vocal-ish blip with a wobble
+  const o=audio.createOscillator();o.type='sawtooth';
+  o.frequency.setValueAtTime(f*1.6,t);
+  o.frequency.exponentialRampToValueAtTime(f,t+0.09);
+  const lfo=audio.createOscillator();lfo.frequency.value=6.5; // the wobble
+  const lg=audio.createGain();lg.gain.value=f*0.09;
+  lfo.connect(lg);lg.connect(o.frequency);lfo.start(t);lfo.stop(t+0.45);
+  const bp=audio.createBiquadFilter();bp.type='bandpass';bp.frequency.value=mode==='spooky'?650:850;bp.Q.value=4;
+  const lp=audio.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400;
+  const g=audio.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(0.5,t+0.03);
+  g.gain.setValueAtTime(0.5,t+0.28);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.42);
+  o.connect(bp);bp.connect(lp);lp.connect(g);g.connect(master);o.start(t);o.stop(t+0.45);
+}
+function choir(t,freqs,dur,mode){ // detuned saws stacked = warm "aaah"
+  const lp=audio.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1000;lp.connect(master);
+  freqs.forEach(f=>{[-6,6].forEach(cents=>{
+    const o=audio.createOscillator();o.type='sawtooth';o.frequency.value=f*Math.pow(2,cents/1200);
+    const g=audio.createGain();const atk=Math.min(0.5,dur*0.3);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.055,t+atk);
+    g.gain.setValueAtTime(0.055,t+dur*0.7);
+    g.gain.exponentialRampToValueAtTime(0.0005,t+dur+0.5);
+    o.connect(g);g.connect(lp);o.start(t);o.stop(t+dur+0.6);
+  });});
+}
+function zippy(t,f){
+  const o=audio.createOscillator();o.type='square';o.frequency.value=f;
+  const g=audio.createGain();g.gain.setValueAtTime(0.12,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+0.07);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+0.09);
+}
+
+/* fire one character's sound at time t */
+function trigger(char,t,ev,root){
+  const M=MODES[mode];
+  switch(char.id){
+    case 'boomy':  kick(t,ev.v||1,mode);break;
+    case 'ticky':  hat(t,ev.open?0.22:0.05,mode);break;
+    case 'grumble':bass(t,m2f(root+ev.o),mode);break;
+    case 'plinky': pluck(t,m2f(M.melBase+ev.o),mode);break;
+    case 'twinkle':bell(t,m2f(M.melBase+ev.o));break;
+    case 'wubble': wubble(t,m2f(root+12+ev.o),mode);break;
+    case 'oohla':  choir(t,ev.chord.map(o=>m2f(root+12+o)),4*60/bpm,mode);break;
+    case 'zippy':  zippy(t,m2f(M.melBase+ev.o));break;
+  }
+}
+/* preview a character on demand (tray 🔊 button + console) */
+function bop(id){
+  if(!audio)return;
+  const char=CHARACTERS.find(c=>c.id===id);if(!char)return;
+  const t=audio.currentTime+0.06;
+  const root=MODES[mode].roots[0];
+  const ev=(PATTERNS[id][mode][0]||{o:12});
+  trigger(char,t,ev,root);
+}
+
+/* ---------- Section 3: THE HEARTBEAT (sequencer) ----------
+   A super-precise clock books sounds ~0.1s ahead so nothing is late. */
+let bpm=MODES.sunny.bpm,curStep=0,barCount=0,nextTime=0,playing=false,timer=null;
+const LOOKAHEAD=0.12;
+function tick(){
+  if(!playing||!audio)return;
+  const stepDur=60/bpm/4; // 16th note
+  while(nextTime<audio.currentTime+LOOKAHEAD){
+    scheduleStep(curStep,nextTime);
+    nextTime+=stepDur;curStep++;
+    if(curStep>=16){curStep=0;barCount++;}
+  }
+}
+function scheduleStep(step,t){
+  const roots=MODES[mode].roots;
+  const root=roots[Math.floor(barCount/2)%2]; // chord changes every 2 bars
+  for(const s of slots){
+    if(!s.charId||s.muted)continue;
+    const char=CHARACTERS.find(c=>c.id===s.charId);
+    for(const ev of PATTERNS[s.charId][mode]){
+      if(ev.s===step){
+        trigger(char,t,ev,root);
+        visQueue.push({t,el:slotEls[s.i]?slotEls[s.i].querySelector('.charwrap'):null});
+      }
+    }
+  }
+}
+
+/* ---------- Section 4: DANCING (visuals) ----------
+   NOTE on innerHTML: every string injected here is built from this file's
+   own static CHARACTERS/PATTERNS data — no user input ever reaches it,
+   so there is no injection surface (offline single-file game). */
+const visQueue=[];
+const slotEls=[];
+let slots=Array.from({length:6},(_,i)=>({i,charId:null,muted:false}));
+
+/* draw a character as inline SVG — no image files, just shapes */
+function charSVG(c){
+  const bodies={
+    round:`<circle cx="50" cy="54" r="32" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/>`,
+    blob:`<ellipse cx="50" cy="56" rx="33" ry="30" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/>`,
+    tall:`<rect x="27" y="16" width="46" height="70" rx="23" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/>`,
+    wide:`<ellipse cx="50" cy="60" rx="40" ry="26" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/>`,
+  };
+  const accs={
+    none:'',
+    antenna:`<line x1="50" y1="24" x2="50" y2="10" stroke="${c.dark}" stroke-width="3"/><circle cx="50" cy="8" r="4.5" fill="${c.color}" stroke="${c.dark}" stroke-width="2.5"/>`,
+    sprout:`<path d="M50 18 Q45 7 53 5 Q56 12 50 18" fill="#69db7c" stroke="#2b8a3e" stroke-width="2"/>`,
+    brow:`<line x1="32" y1="37" x2="45" y2="41" stroke="${c.dark}" stroke-width="3.5" stroke-linecap="round"/><line x1="68" y1="37" x2="55" y2="41" stroke="${c.dark}" stroke-width="3.5" stroke-linecap="round"/>`,
+    star:`<path d="M80 20 l2.6 5.4 6 .8 -4.4 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9 -4.4-4.2 6-.8z" fill="#ffe066" stroke="#f08c00" stroke-width="1.5"/>`,
+    ears:`<circle cx="27" cy="30" r="9.5" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/><circle cx="73" cy="30" r="9.5" fill="${c.color}" stroke="${c.dark}" stroke-width="3"/>`,
+    bow:`<path d="M50 15 l-11 -7 v14 z M50 15 l11 -7 v14 z" fill="#ff8787" stroke="#e64980" stroke-width="2"/><circle cx="50" cy="15" r="3.5" fill="#e64980"/>`,
+    spikes:`<path d="M33 27 l5-13 5 13 z M45 24 l5-13 5 13 z M57 27 l5-13 5 13 z" fill="${c.dark}"/>`,
+  };
+  return `<svg viewBox="0 0 100 100">${accs[c.acc]||''}${bodies[c.shape]}
+    <ellipse cx="50" cy="68" rx="17" ry="11" fill="rgba(255,255,255,.3)"/>
+    <g class="eyes">
+      <circle class="eyew" cx="40" cy="48" r="7.5" fill="#fff" stroke="${c.dark}" stroke-width="2"/>
+      <circle class="eyew" cx="60" cy="48" r="7.5" fill="#fff" stroke="${c.dark}" stroke-width="2"/>
+      <circle class="pupil" cx="41.5" cy="49" r="3.2" fill="#222"/>
+      <circle class="pupil" cx="61.5" cy="49" r="3.2" fill="#222"/>
+    </g>
+    <path class="m-smile" d="M42 62 Q50 70 58 62" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <ellipse class="m-o" cx="50" cy="64" rx="4.5" ry="6" fill="#222"/>
+  </svg>`;
+}
+function charWrap(c,extra){return `<div class="charwrap ${extra||''}">${charSVG(c)}</div>`;}
+
+function renderStage(){
+  const el=document.getElementById('slots');el.innerHTML='';slotEls.length=0;
+  slots.forEach(s=>{
+    const d=document.createElement('div');
+    d.className='slot'+(s.charId?' filled':'')+(s.muted?' muted':'');
+    d.dataset.i=s.i;
+    if(s.charId){
+      const c=CHARACTERS.find(x=>x.id===s.charId);
+      d.innerHTML=charWrap(c,'popin')+`<div class="nm">${c.name}</div><div class="zzz">😴</div>`;
+      d.querySelector('.charwrap').addEventListener('pointerdown',e=>onCharDown(e,s.i));
+    }else{
+      d.innerHTML=`<div class="plus">＋</div><div class="tip">drop a friend here</div>`;
+    }
+    el.appendChild(d);slotEls[s.i]=d;
+  });
+  renderTray();
+}
+function renderTray(){
+  const tray=document.getElementById('tray');tray.innerHTML='';
+  CHARACTERS.forEach(c=>{
+    const placed=slots.some(s=>s.charId===c.id);
+    const d=document.createElement('div');
+    d.className='card'+(placed?' placed':'');
+    d.innerHTML=charWrap(c)+`<div class="nm">${c.name}</div>
+      <div class="role" style="background:${ROLE_COLOR[c.role]}44;color:${ROLE_COLOR[c.role]}">${c.role}</div>
+      <button class="say" title="hear ${c.name}">🔊</button>`;
+    d.querySelector('.say').addEventListener('pointerdown',e=>{e.stopPropagation();bop(c.id);});
+    if(!placed)d.addEventListener('pointerdown',e=>onCardDown(e,c.id));
+    tray.appendChild(d);
+  });
+}
+
+/* main animation loop: waveform bars + sync squishes to the audio clock */
+const viz=document.getElementById('viz'),vctx=viz.getContext('2d');
+function sizeViz(){const r=viz.parentElement.getBoundingClientRect();viz.width=r.width;viz.height=r.height;}
+window.addEventListener('resize',sizeViz);
+function loop(){
+  requestAnimationFrame(loop);
+  // sync character squish to the exact audio time
+  if(audio){
+    while(visQueue.length&&visQueue[0].t<=audio.currentTime+0.02){
+      const ev=visQueue.shift();
+      if(ev.el&&document.contains(ev.el)){
+        ev.el.classList.remove('bop');void ev.el.offsetWidth;ev.el.classList.add('bop');
+      }
+    }
+    if(analyser){
+      sizeVizIfNeeded();
+      const data=new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(data);
+      vctx.clearRect(0,0,viz.width,viz.height);
+      const n=56,bw=viz.width/n;
+      for(let i=0;i<n;i++){
+        const v=data[Math.floor(i*data.length/n/2)]/255;
+        const h=v*viz.height*0.5;
+        vctx.fillStyle=mode==='spooky'?'rgba(159,139,255,.35)':'rgba(255,212,59,.3)';
+        vctx.fillRect(i*bw+1,viz.height-h,bw-2,h);
+      }
+    }
+  }
+}
+let lastW=0,lastH=0;
+function sizeVizIfNeeded(){
+  const r=viz.parentElement.getBoundingClientRect();
+  if(r.width!==lastW||r.height!==lastH){lastW=r.width;lastH=r.height;viz.width=r.width;viz.height=r.height;}
+}
+/* random eye blinks so the band feels alive */
+setInterval(()=>{
+  const ws=[...document.querySelectorAll('.slot.filled .charwrap')];
+  if(!ws.length)return;
+  const w=ws[Math.floor(Math.random()*ws.length)];
+  w.classList.add('blink');setTimeout(()=>w.classList.remove('blink'),150);
+},2600);
+
+/* ---------- Section 5: DRAG & DROP ---------- */
+let drag=null;
+function makeGhost(charId){
+  const g=document.createElement('div');g.id='ghost';
+  g.innerHTML=charSVG(CHARACTERS.find(c=>c.id===charId));
+  document.body.appendChild(g);return g;
+}
+function moveGhost(e){const g=document.getElementById('ghost');if(g){g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';}}
+function slotAt(x,y){
+  for(const s of slotEls){
+    const r=s.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return s;
+  }
+  return null;
+}
+function clearHover(){slotEls.forEach(s=>s.classList.remove('hover'));}
+
+function onCardDown(e,charId){ // from the tray
+  if(e.target.closest('.say'))return;
+  e.preventDefault();
+  const startX=e.clientX,startY=e.clientY;
+  const ghost=makeGhost(charId);moveGhost(e);
+  drag={charId,from:'tray',startX,startY,moved:false};
+  const move=ev=>{
+    if(Math.hypot(ev.clientX-startX,ev.clientY-startY)>7)drag.moved=true;
+    moveGhost(ev);
+    clearHover();const s=slotAt(ev.clientX,ev.clientY);if(s&&!s.classList.contains('filled'))s.classList.add('hover');
+  };
+  const up=ev=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);
+    window.removeEventListener('pointercancel',up);
+    document.getElementById('ghost').remove();clearHover();
+    if(!drag.moved){autoPlace(charId);} // simple tap = auto-place
+    else{
+      const s=slotAt(ev.clientX,ev.clientY);
+      if(s)placeInSlot(+s.dataset.i,charId);
+    }
+    drag=null;
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',up);
+  window.addEventListener('pointercancel',up);
+}
+function onCharDown(e,slotIdx){ // from the stage
+  e.preventDefault();
+  const startX=e.clientX,startY=e.clientY;
+  const charId=slots[slotIdx].charId;
+  const ghost=makeGhost(charId);moveGhost(e);
+  drag={charId,from:'stage',slotIdx,startX,startY,moved:false};
+  const move=ev=>{
+    if(Math.hypot(ev.clientX-startX,ev.clientY-startY)>7)drag.moved=true;
+    moveGhost(ev);
+    clearHover();const s=slotAt(ev.clientX,ev.clientY);if(s&&+s.dataset.i!==slotIdx)s.classList.add('hover');
+  };
+  const up=ev=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);
+    window.removeEventListener('pointercancel',up);
+    document.getElementById('ghost').remove();clearHover();
+    if(!drag.moved){toggleMute(slotIdx);} // tap = mute/unmute
+    else{
+      const s=slotAt(ev.clientX,ev.clientY);
+      if(!s)removeSlot(slotIdx);                       // dragged off = remove
+      else if(+s.dataset.i!==slotIdx)placeInSlot(+s.dataset.i,charId); // or swap slots
+    }
+    drag=null;
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',up);
+  window.addEventListener('pointercancel',up);
+}
+function placeInSlot(i,charId){
+  const elsewhere=slots.find(s=>s.charId===charId);
+  if(elsewhere&&elsewhere.i!==i)elsewhere.charId=null; // no duplicates
+  slots[i].charId=charId;slots[i].muted=false;
+  renderStage();
+}
+function autoPlace(charId){
+  const empty=slots.find(s=>!s.charId);
+  if(empty)placeInSlot(empty.i,charId);
+}
+function removeSlot(i){slots[i].charId=null;slots[i].muted=false;renderStage();}
+function toggleMute(i){slots[i].muted=!slots[i].muted;renderStage();}
+
+/* ---------- Section 6: BUTTONS & WIRING ---------- */
+const intro=document.getElementById('intro');
+document.getElementById('introChars').innerHTML=
+  charWrap(CHARACTERS[0],'')+charWrap(CHARACTERS[5],'')+charWrap(CHARACTERS[3],'');
+
+document.getElementById('startBtn').addEventListener('click',()=>{
+  initAudio();               // browsers only allow sound after a click — this is that click
+  audio.resume();
+  intro.classList.add('hidden');
+  playing=true;nextTime=audio.currentTime+0.1;
+  timer=setInterval(tick,25);
+  sizeViz();
+});
+document.getElementById('pauseBtn').addEventListener('click',function(){
+  if(!audio)return;
+  playing=!playing;
+  this.textContent=playing?'⏸ pause':'▶ play';
+  if(playing)nextTime=audio.currentTime+0.05;
+});
+document.getElementById('clearBtn').addEventListener('click',()=>{
+  slots.forEach(s=>{s.charId=null;s.muted=false;});renderStage();
+});
+document.getElementById('modeBtn').addEventListener('click',function(){
+  mode=mode==='sunny'?'spooky':'sunny';
+  document.body.classList.toggle('spooky',mode==='spooky');
+  this.textContent=mode==='sunny'?'🌙 Spooky night':'☀️ Sunny day';
+  bpm=MODES[mode].bpm;
+  document.getElementById('tempo').value=bpm;
+  document.getElementById('bpmLabel').textContent=bpm;
+  if(audio)mFilter.frequency.setTargetAtTime(MODES[mode].cut,audio.currentTime,0.2);
+});
+document.getElementById('tempo').addEventListener('input',function(){
+  bpm=+this.value;document.getElementById('bpmLabel').textContent=bpm;
+});
+const howto=document.getElementById('howto');
+document.getElementById('howBtn').addEventListener('click',()=>howto.classList.remove('hidden'));
+document.getElementById('closeHowto').addEventListener('click',()=>howto.classList.add('hidden'));
+
+/* console corner for curious kids: GLOOP.bop('boomy') */
+window.GLOOP={bop,chars:CHARACTERS,patterns:PATTERNS};
+
+renderStage();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
